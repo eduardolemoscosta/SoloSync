@@ -71,7 +71,9 @@ class PlantioForm(forms.ModelForm):
             'talhao': forms.Select(attrs={'class': 'form-select'}),
             'cultura': forms.TextInput(attrs={'class': 'form-control'}),
             'variedade': forms.TextInput(attrs={'class': 'form-control'}),
-            'data_plantio': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'data_plantio': forms.DateInput(
+                format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}
+            ),
             'ciclo_dias_estimado': forms.NumberInput(attrs={'class': 'form-control'}),
             'status': forms.Select(attrs={'class': 'form-select'}),
         }

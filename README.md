@@ -96,14 +96,15 @@ python -c "from django.core.management.utils import get_random_secret_key; print
 No Windows, use `Copy-Item .env.example .env`. Configure no `.env`:
 
 ```env
-DEBUG=True
+DJANGO_DEBUG=True
 SECRET_KEY=sua-chave-gerada
 ALLOWED_HOSTS=localhost,127.0.0.1
 CSRF_TRUSTED_ORIGINS=http://localhost,http://127.0.0.1
 SQLITE_PATH=db.sqlite3
+MEDIA_ROOT=media
 ```
 
-O arquivo `.env` nunca deve ser versionado. Em produção, use `DEBUG=False`, uma `SECRET_KEY` exclusiva, hosts explícitos, HTTPS e uma origem CSRF `https://...`.
+O arquivo `.env` nunca deve ser versionado. Em produção, use `DJANGO_DEBUG=False`, uma `SECRET_KEY` exclusiva, hosts explícitos, HTTPS e uma origem CSRF `https://...`.
 
 
 ## Verificação

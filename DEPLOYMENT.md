@@ -37,7 +37,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(64))"
 Edite `/srv/solosync/app/.env` e configure `SECRET_KEY`, `ALLOWED_HOSTS` e `CSRF_TRUSTED_ORIGINS` sem aspas desnecessárias:
 
 ```env
-DEBUG=False
+DJANGO_DEBUG=False
 SECRET_KEY=CHAVE_GERADA_NO_COMANDO_ACIMA
 ALLOWED_HOSTS=IP_PUBLICO,DOMINIO
 CSRF_TRUSTED_ORIGINS=https://DOMINIO

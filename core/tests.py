@@ -1,7 +1,10 @@
-from django.test import TestCase, Client
+import json
+from django.test import TestCase, Client, override_settings
 from django.contrib.auth.models import User
 from django.urls import reverse
-from .models import Propriedade, Talhao, Plantio, Manejo, Irrigacao, Ocorrencia, PerfilUsuario
+from .models import (
+    Propriedade, Talhao, Plantio, Manejo, Irrigacao, Ocorrencia, PerfilUsuario, RegistroIrrigacao,
+)
 from datetime import date
 
 
@@ -118,6 +121,34 @@ class PropriedadeHierarchyTests(TestCase):
         self.assertIsNotNone(unificado)
         self.assertEqual(unificado.propriedade, self.propriedade1)
         self.assertEqual(unificado.area_m2, 50000.0)
+
+
+    def test_uniao_transfere_plantios_ativos_e_seus_registros(self):
+        milho = Plantio.objects.create(talhao=self.talhao1, cultura='Milho', status='ATIVO')
+        feijao = Plantio.objects.create(talhao=self.talhao2, cultura='Feijão', status='ATIVO')
+        manejo = Manejo.objects.create(
+            plantio=milho, tipo_operacao='Adubação de Cobertura',
+            produto_insumo='Composto', dosagem_quantidade='10 kg',
+        )
+        irrigacao = Irrigacao.objects.create(plantio=feijao, duracao_minutos=30)
+        self.client.force_login(self.user)
+
+        resposta = self.client.post(reverse('talhoes_unir'), {
+            'talhoes_ids': [self.talhao1.pk, self.talhao2.pk],
+            'novo_nome': 'Talhão unificado com plantios',
+            'tipo_solo': 'Misto',
+        })
+
+        self.assertRedirects(resposta, reverse('talhao_list'))
+        unificado = self.propriedade1.talhoes.get(nome='Talhão unificado com plantios')
+        self.assertEqual(unificado.area_m2, 50000.0)
+        self.assertCountEqual(
+            unificado.plantios.filter(status='ATIVO').values_list('pk', flat=True),
+            [milho.pk, feijao.pk],
+        )
+        self.assertTrue(milho.manejos.filter(pk=manejo.pk).exists())
+        self.assertTrue(feijao.irrigacoes.filter(pk=irrigacao.pk).exists())
+        self.assertFalse(Talhao.objects.filter(pk__in=[self.talhao1.pk, self.talhao2.pk]).exists())
 
 
 class TalhaoDashboardTests(TestCase):
@@ -260,3 +291,202 @@ class StaticAssetTests(TestCase):
 
         self.assertTrue(finders.find('js/solosync.js'))
 
+
+
+class DivisaoTalhaoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username='produtor_divisao')
+        cls.propriedade = Propriedade.objects.create(
+            usuario=cls.user, nome='Fazenda', latitude_sede=-5, longitude_sede=-35
+        )
+        cls.talhao = Talhao.objects.create(
+            propriedade=cls.propriedade, nome='Original', area_m2=100,
+            tipo_solo='Misto', sistema_irrigacao='GOTEJAMENTO', observacoes='Observação original',
+        )
+        cls.plantio = Plantio.objects.create(
+            talhao=cls.talhao, cultura='Milho', variedade='Doce',
+            data_plantio=date(2026, 10, 15), ciclo_dias_estimado=100, status='ATIVO',
+        )
+        cls.manejo = Manejo.objects.create(
+            plantio=cls.plantio, tipo_operacao='Adubação de Cobertura',
+            produto_insumo='Composto', dosagem_quantidade='10 kg',
+        )
+        cls.poligono = '{"type":"Polygon","coordinates":[[[-35,-5],[-34,-5],[-34,-6],[-35,-5]]]}'
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def test_fracionamento_mantem_plantios_em_andamento_em_todas_as_fracoes(self):
+        Plantio.objects.create(talhao=self.talhao, cultura='Feijão', status='FINALIZADO')
+        Plantio.objects.create(talhao=self.talhao, cultura='Preparo de Solo', status='PREPARO')
+        Plantio.objects.create(talhao=self.talhao, cultura='Mandioca', status='COLHEITA')
+        response = self.client.post(reverse('talhoes_dividir', args=[self.talhao.pk]), {
+            'fracao_nome[]': ['Primeira', 'Segunda', 'Terceira'],
+            'fracao_area[]': ['40', '35', '25'],
+        })
+        self.assertRedirects(response, reverse('talhao_list'), fetch_redirect_response=False)
+        self.plantio.refresh_from_db()
+        self.assertEqual(self.plantio.talhao.nome, 'Primeira')
+        self.assertTrue(self.plantio.manejos.filter(pk=self.manejo.pk).exists())
+        self.assertTrue(self.plantio.talhao.plantios.filter(status='FINALIZADO').exists())
+        for nome, area in [('Segunda', 35), ('Terceira', 25)]:
+            with self.subTest(nome=nome):
+                fracao = self.propriedade.talhoes.get(nome=nome)
+                self.assertEqual(fracao.area_m2, area)
+                self.assertEqual(fracao.sistema_irrigacao, 'GOTEJAMENTO')
+                self.assertEqual(fracao.observacoes, 'Observação original')
+                self.assertCountEqual(
+                    fracao.plantios.values_list('status', flat=True),
+                    ['ATIVO', 'PREPARO', 'COLHEITA'],
+                )
+                plantio = fracao.plantios.get(status='ATIVO')
+                self.assertEqual(plantio.cultura, self.plantio.cultura)
+                self.assertEqual(plantio.variedade, self.plantio.variedade)
+                self.assertEqual(plantio.data_plantio, self.plantio.data_plantio)
+                self.assertEqual(plantio.ciclo_dias_estimado, self.plantio.ciclo_dias_estimado)
+                self.assertFalse(plantio.manejos.exists())
+
+    def test_corte_no_mapa_valida_todas_as_fracoes_antes_de_salvar(self):
+        url = reverse('dividir_talhao_mapa')
+        dados = {
+            'talhao_id': self.talhao.pk,
+            'corte_nomes[]': ['Primeira', 'Segunda'],
+            'corte_areas[]': ['40', '60'],
+            'corte_geojsons[]': [self.poligono, self.poligono],
+        }
+        casos = [
+            {'corte_geojsons[]': [self.poligono]},
+            {'corte_geojsons[]': [self.poligono, '{"type":"Polygon","coordinates":[]}']},
+            {'corte_areas[]': ['40']},
+            {'corte_areas[]': ['40', '50']},
+            {'corte_areas[]': ['NaN', '60']},
+            {'corte_areas[]': ['-40', '140']},
+        ]
+        for alteracao in casos:
+            with self.subTest(dados=alteracao):
+                self.client.post(url, {**dados, **alteracao})
+                self.talhao.refresh_from_db()
+                self.assertEqual(self.talhao.nome, 'Original')
+                self.assertEqual(self.talhao.area_m2, 100)
+                self.assertEqual(self.propriedade.talhoes.count(), 1)
+
+        self.client.post(url, dados)
+        self.plantio.refresh_from_db()
+        self.assertEqual(self.plantio.talhao.nome, 'Primeira')
+        self.assertEqual(self.plantio.talhao.coordenadas_json['type'], 'Polygon')
+        segunda = self.propriedade.talhoes.get(nome='Segunda')
+        self.assertEqual(segunda.area_m2, 60)
+        self.assertEqual(segunda.plantios.get(status='ATIVO').cultura, self.plantio.cultura)
+
+
+class RegistroTalhaoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username='produtor_registros')
+        cls.geojson = {
+            'type': 'Feature',
+            'geometry': {'type': 'Polygon', 'coordinates': [[[-35, -5], [-34, -5], [-34, -6], [-35, -5]]]},
+            'properties': {'nome': '<Área de teste>', 'arquivado': False},
+        }
+        cls.propriedade = Propriedade.objects.create(
+            usuario=cls.user, nome='Fazenda', latitude_sede=-5, longitude_sede=-35,
+            contorno_geojson=cls.geojson,
+        )
+        cls.talhao = Talhao.objects.create(
+            propriedade=cls.propriedade, nome='Talhão', area_m2=100, coordenadas_json=cls.geojson,
+        )
+        cls.plantio = Plantio.objects.create(
+            talhao=cls.talhao, cultura='Milho', status='ATIVO',
+            data_plantio=date(2026, 10, 15), ciclo_dias_estimado=100,
+        )
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def test_painel_conta_irrigacoes_dos_dois_modelos_e_defensivo_uma_vez(self):
+        Irrigacao.objects.create(plantio=self.plantio, duracao_minutos=45)
+        Manejo.objects.create(
+            plantio=self.plantio, tipo_operacao='Pulverização/Defensivo',
+            produto_insumo='Produto de teste', dosagem_quantidade='1 L',
+        )
+        response = self.client.post(reverse('irrigacao_create'), {
+            'plantio': self.plantio.pk, 'data_irrigacao': '2026-10-15',
+            'hora_irrigacao': '09:00', 'duracao_horas': '1.50', 'volume_mm': '10.00',
+            'observacoes': 'Rega da manhã',
+        })
+        self.assertRedirects(response, reverse('dashboard'), fetch_redirect_response=False)
+        self.assertEqual(RegistroIrrigacao.objects.filter(plantio=self.plantio).count(), 1)
+
+        painel = self.client.get(reverse('talhao_dashboard', args=[self.talhao.pk]))
+        self.assertEqual(painel.context['total_irrigacoes'], 2)
+        self.assertEqual(painel.context['total_defensivos'], 1)
+        self.assertEqual(painel.context['total_aplicacoes'], 3)
+        self.assertContains(painel, '15/10/2026 09:00')
+        self.assertContains(painel, 'Rega da manhã')
+
+    @override_settings(LANGUAGE_CODE='pt-br')
+    def test_edicao_renderiza_data_no_formato_do_campo_html(self):
+        response = self.client.get(reverse('plantio_update', args=[self.plantio.pk]))
+        self.assertContains(response, 'type="date" name="data_plantio" value="2026-10-15"')
+
+    def test_mapas_renderizam_geojson_como_dados_json(self):
+        for url, script_id in (
+            (reverse('propriedade_list'), 'propriedades-mapa-dados'),
+            (reverse('plantio_detail', args=[self.plantio.pk]), 'talhao-mapa-dados'),
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, f'<script id="{script_id}" type="application/json">')
+                self.assertContains(response, r'\u003C\u00c1rea de teste\u003E')
+                self.assertContains(response, '"arquivado": false')
+
+
+    def test_lista_agrupa_cartoes_e_remove_emenda_visual_sem_alterar_registros(self):
+        segundo = Plantio.objects.create(
+            talhao=self.talhao, cultura=self.plantio.cultura, status=self.plantio.status,
+            data_plantio=self.plantio.data_plantio, ciclo_dias_estimado=self.plantio.ciclo_dias_estimado,
+        )
+        Plantio.objects.create(talhao=self.talhao, cultura='Feijão', status='ATIVO')
+        self.talhao.coordenadas_json = {
+            'type': 'MultiPolygon',
+            'coordinates': [
+                [[[-35, -5], [-34.9, -5], [-34.9, -6], [-35, -6], [-35, -5]]],
+                [[[-34.8999998, -5], [-34.8, -5], [-34.8, -6], [-34.8999998, -6], [-34.8999998, -5]]],
+            ],
+        }
+        self.talhao.save(update_fields=['coordenadas_json'])
+
+        resposta = self.client.get(reverse('plantio_list'))
+
+        self.assertContains(resposta, '2 registros com os mesmos dados')
+        for plantio in (self.plantio, segundo):
+            for rota in ('plantio_detail', 'plantio_update', 'plantio_delete'):
+                self.assertContains(resposta, reverse(rota, args=[plantio.pk]))
+            self.assertContains(resposta, f'id="modalColherPlantio{plantio.pk}"')
+        mapa, = resposta.context['talhoes_mapa']
+        self.assertEqual(mapa['geojson']['type'], 'Polygon')
+        self.assertEqual(len(mapa['plantios']), 2)
+
+        afastado = Talhao.objects.create(
+            propriedade=self.talhao.propriedade, nome='Partes afastadas', area_m2=100,
+            coordenadas_json={
+                'type': 'MultiPolygon',
+                'coordinates': [
+                    self.talhao.coordenadas_json['coordinates'][0],
+                    [[[-34, -5], [-33, -5], [-33, -6], [-34, -6], [-34, -5]]],
+                ],
+            },
+        )
+        lista_talhoes = self.client.get(reverse('talhao_list'))
+        self.assertEqual(lista_talhoes.status_code, 200)
+        contornos = {
+            talhao['id']: talhao['geojson']
+            for talhao in json.loads(lista_talhoes.context['talhoes_json'])
+        }
+        self.assertEqual(contornos[self.talhao.pk]['type'], 'Polygon')
+        self.assertEqual(contornos[afastado.pk]['type'], 'MultiPolygon')
+
+        self.assertEqual(self.talhao.plantios.count(), 3)
+        self.talhao.refresh_from_db()
+        self.assertEqual(self.talhao.coordenadas_json['type'], 'MultiPolygon')

@@ -1,5 +1,4 @@
 {% extends 'index.html' %}
-{% load l10n %}
 
 {% block title %}Minhas Propriedades - Gestão Agrícola{% endblock %}
 
@@ -102,6 +101,8 @@
     {% endfor %}
 </div>
 
+{{ propriedades_mapa|json_script:"propriedades-mapa-dados" }}
+
 <!-- Scripts Leaflet -->
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -119,37 +120,45 @@
             // Cria um featureGroup para armazenar os polígonos e ajustar o zoom da câmera no final
             const propriedadesLayer = L.featureGroup().addTo(map);
 
-            // Itera sobre as propriedades enviadas pela view do Django
-            {% for propriedade in propriedades %}
-                {% if propriedade.contorno_geojson %}
-                    // Recupera o GeoJSON salvo no banco
-                    const geojsonData = {{ propriedade.contorno_geojson|safe }};
-                    
-                    // Desenha o polígono no mapa com estilo de demarcação (verde)
-                    const propriedadePoligono = L.geoJSON(geojsonData, {
-                        style: {
-                            color: '#198754', // Verde Bootstrap
-                            weight: 3,
-                            fillColor: '#198754',
-                            fillOpacity: 0.15
-                        },
-                        coordsToLatLng: function(coords) {
-                            if (coords[0] > -30 && coords[1] < -30) return new L.LatLng(coords[0], coords[1]);
-                            return new L.LatLng(coords[1], coords[0]);
-                        }
-                    });
-                    
-                    // Adiciona um popup com os dados principais da terra
-                    propriedadePoligono.bindPopup("<b>{{ propriedade.nome }}</b><br>Área: {{ propriedade.area_total_ha|default:'Não informada' }} ha<br><a href='{% url 'talhao_list' %}?propriedade={{ propriedade.id }}' class='btn btn-sm btn-success mt-2 py-0'>Ver talhões</a>");
-                    propriedadePoligono.addTo(propriedadesLayer);
-                    
-                {% elif propriedade.latitude_sede and propriedade.longitude_sede %}
-                    // Fallback: se a propriedade for antiga e só tiver o ponto GPS, desenha o pino
-                    const marker = L.marker([{{ propriedade.latitude_sede|unlocalize }}, {{ propriedade.longitude_sede|unlocalize }}])
-                        .bindPopup("<b>{{ propriedade.nome }}</b><br><a href='{% url 'talhao_list' %}?propriedade={{ propriedade.id }}' class='btn btn-sm btn-success mt-2 py-0'>Ver talhões</a>")
-                        .addTo(propriedadesLayer);
-                {% endif %}
-            {% endfor %}
+            const propriedades = JSON.parse(document.getElementById('propriedades-mapa-dados').textContent);
+            for (const propriedade of propriedades) {
+                const popup = document.createElement('div');
+                const nome = document.createElement('strong');
+                nome.textContent = propriedade.nome;
+                popup.append(nome, document.createElement('br'));
+
+                if (propriedade.geojson) {
+                    const area = propriedade.area_ha === null
+                        ? 'Não informada'
+                        : new Intl.NumberFormat('pt-BR').format(propriedade.area_ha) + ' ha';
+                    popup.append('Área: ' + area, document.createElement('br'));
+                }
+
+                const link = document.createElement('a');
+                link.href = propriedade.talhoes_url;
+                link.className = 'btn btn-sm btn-success mt-2 py-0';
+                link.textContent = 'Ver talhões';
+                popup.append(link);
+
+                let poligono;
+                if (propriedade.geojson) {
+                    try {
+                        poligono = L.geoJSON(propriedade.geojson, {
+                            style: { color: '#198754', weight: 3, fillOpacity: 0.15 },
+                            coordsToLatLng: function(coords) {
+                                if (coords[0] > -30 && coords[1] < -30) return new L.LatLng(coords[0], coords[1]);
+                                return new L.LatLng(coords[1], coords[0]);
+                            }
+                        });
+                    } catch (error) {
+                        console.warn('Contorno inválido no mapa de propriedades.', error);
+                    }
+                }
+                const layer = poligono && poligono.getBounds().isValid()
+                    ? poligono
+                    : L.marker([propriedade.lat, propriedade.lng]);
+                layer.bindPopup(popup).addTo(propriedadesLayer);
+            }
 
             // Ajusta a câmera do mapa automaticamente para englobar todas as propriedades desenhadas na tela
             if (propriedadesLayer.getLayers().length > 0) {

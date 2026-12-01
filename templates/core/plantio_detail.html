@@ -78,15 +78,16 @@
 {% endblock %}
 
 {% block extra_js %}
+{{ talhao_mapa|json_script:"talhao-mapa-dados" }}
 <script>
     document.addEventListener("DOMContentLoaded", function() {
-        var geojsonData = {{ plantio.talhao.coordenadas_json|safe|default:"null" }};
+        const geojsonData = JSON.parse(document.getElementById('talhao-mapa-dados').textContent);
         if (geojsonData) {
             var map = L.map('minimapa', {
                 zoomControl: false,
                 scrollWheelZoom: false
             });
-            L.tileLayer('http://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', {
+            L.tileLayer('https://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', {
                 maxZoom: 20,
                 subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
                 attribution: '© Google Maps'
@@ -99,7 +100,9 @@
                     fillOpacity: 0.3
                 }
             }).addTo(map);
-            map.fitBounds(poligono.getBounds());
+            const limites = poligono.getBounds();
+            if (limites.isValid()) map.fitBounds(limites);
+            else map.setView([-5.8958, -35.7633], 12);
         }
     });
 </script>

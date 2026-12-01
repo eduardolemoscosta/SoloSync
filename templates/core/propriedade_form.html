@@ -81,13 +81,21 @@
 
                         <!-- Coluna do Mapa Interativo -->
                         <div class="col-md-7">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                 <label class="form-label fw-bold mb-0">
                                     <i class="bi bi-map-fill text-success me-1"></i> Desenhe o Perímetro da Propriedade
                                 </label>
-                                <small class="badge bg-secondary">Use o polígono</small>
+                                {% if not form.instance.pk %}
+                                <button type="button" class="btn btn-outline-success btn-sm" id="localizar-propriedade"
+                                        data-auto-localizar="{% if not form.is_bound %}true{% else %}false{% endif %}">
+                                    <i class="bi bi-crosshair me-1" aria-hidden="true"></i> Usar minha localização
+                                </button>
+                                {% endif %}
                             </div>
                             <div id="mapPropriedadePicker"></div>
+                            {% if not form.instance.pk %}
+                            <p id="localizacao-propriedade-status" class="small text-muted mt-2 mb-0" role="status"></p>
+                            {% endif %}
                             <small class="text-muted d-block mt-2">
                                 <i class="bi bi-info-circle me-1"></i> 
                                 Todos os talhões desta propriedade usarão o centro deste contorno como ponto de referência.
@@ -113,10 +121,13 @@
         var inputGeojson = document.getElementById('id_contorno_geojson');
         var inputArea = document.getElementById('id_area_total_ha');
 
-        var initialLat = parseFloat(inputLat.value) || -5.8958;
-        var initialLng = parseFloat(inputLng.value) || -35.7633;
+        const latitudeSalva = parseFloat(inputLat.value.replace(',', '.'));
+        const longitudeSalva = parseFloat(inputLng.value.replace(',', '.'));
+        const centroInicial = Number.isFinite(latitudeSalva) && Number.isFinite(longitudeSalva)
+            ? [latitudeSalva, longitudeSalva]
+            : [-5.8958, -35.7633];
 
-        var map = L.map('mapPropriedadePicker').setView([initialLat, initialLng], 14);
+        var map = L.map('mapPropriedadePicker').setView(centroInicial, 14);
 
         L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
             maxZoom: 20,
@@ -142,29 +153,62 @@
         var drawnItems = new L.FeatureGroup();
         map.addLayer(drawnItems);
 
-        // Se já tiver contorno salvo, carregar
-        if (inputGeojson && inputGeojson.value) {
-            try {
-                var geojsonData = JSON.parse(inputGeojson.value);
-                var layer = L.geoJSON(geojsonData, {
+        try {
+            const geojsonData = JSON.parse(inputGeojson.value || 'null');
+            if (geojsonData) {
+                L.geoJSON(geojsonData, {
                     style: { color: '#0d6efd', weight: 3 },
                     coordsToLatLng: function(coords) {
                         if (coords[0] > -30 && coords[1] < -30) return new L.LatLng(coords[0], coords[1]);
                         return new L.LatLng(coords[1], coords[0]);
                     }
-                });
-                layer.eachLayer(function(l) {
-                    drawnItems.addLayer(l);
-                });
-                map.fitBounds(drawnItems.getBounds(), {padding: [30, 30]});
-            } catch (e) {
-                console.error("Erro ao carregar contorno existente", e);
+                }).eachLayer(layer => drawnItems.addLayer(layer));
+
+                const limites = drawnItems.getBounds();
+                if (limites.isValid()) map.fitBounds(limites, {padding: [30, 30]});
             }
-        } else if ("geolocation" in navigator) {
-            // Se for novo e tiver GPS, tentar localizar para facilitar o início
-            navigator.geolocation.getCurrentPosition(function(position) {
-                map.setView([position.coords.latitude, position.coords.longitude], 15);
-            });
+        } catch (error) {
+            console.error('Erro ao carregar contorno existente', error);
+        }
+
+        const botaoLocalizar = document.getElementById('localizar-propriedade');
+        if (botaoLocalizar) {
+            const status = document.getElementById('localizacao-propriedade-status');
+            let mapaUsado = false;
+            let marcadorLocalizacao;
+            map.on('dragstart pm:drawstart pm:create', () => { mapaUsado = true; });
+
+            function localizar(automaticamente) {
+                if (!navigator.geolocation) {
+                    status.textContent = 'Localização indisponível. Navegue pelo mapa para encontrar a propriedade.';
+                    return;
+                }
+                botaoLocalizar.disabled = true;
+                status.textContent = 'Buscando sua localização…';
+                navigator.geolocation.getCurrentPosition(position => {
+                    botaoLocalizar.disabled = false;
+                    status.textContent = '';
+                    if (automaticamente && mapaUsado) return;
+
+                    const coordenadas = [position.coords.latitude, position.coords.longitude];
+                    map.setView(coordenadas, 17);
+                    if (marcadorLocalizacao) marcadorLocalizacao.remove();
+                    marcadorLocalizacao = L.circleMarker(coordenadas, {
+                        radius: 6, color: '#fff', fillColor: '#0d6efd', fillOpacity: 1, interactive: false,
+                        pmIgnore: true,
+                    }).addTo(map);
+                }, error => {
+                    botaoLocalizar.disabled = false;
+                    status.textContent = error.code === 1
+                        ? 'Permita o acesso à localização no navegador ou navegue pelo mapa.'
+                        : 'Não foi possível encontrar sua localização. Tente novamente ou navegue pelo mapa.';
+                }, {timeout: 10000, maximumAge: 0});
+            }
+
+            botaoLocalizar.addEventListener('click', () => localizar(false));
+            if (botaoLocalizar.dataset.autoLocalizar === 'true' && !drawnItems.getLayers().length) {
+                localizar(true);
+            }
         }
 
         function updateInputs() {

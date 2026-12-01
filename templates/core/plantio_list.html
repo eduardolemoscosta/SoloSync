@@ -28,7 +28,8 @@
 </div>
 
 <div class="row" id="lista-plantios">
-    {% for plantio in plantios %}
+    {% for grupo in grupos_plantios %}
+    {% with plantio=grupo.0 %}
     <div class="col-md-6 col-lg-4 mb-4" data-searchable="{{ plantio.cultura }} {{ plantio.variedade }} {{ plantio.talhao.nome }} {{ plantio.get_status_display }}">
         <div class="card h-100 shadow-sm">
             <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
@@ -54,7 +55,16 @@
                     <div class="progress-bar {% if plantio.porcentagem_progresso >= 100 %}bg-success{% else %}bg-primary{% endif %}" role="progressbar" style="width: {{ plantio.porcentagem_progresso }}%;"></div>
                 </div>
             </div>
-            <div class="card-footer bg-white border-top-0 d-flex justify-content-between">
+            {% if grupo|length > 1 %}
+            <details class="px-3 pb-2">
+                <summary class="text-primary">{{ grupo|length }} registros com os mesmos dados</summary>
+            {% endif %}
+            {% for registro in grupo %}
+            {% with plantio=registro %}
+            <div class="card-footer bg-white border-top-0 d-flex flex-wrap justify-content-between gap-2 {% if grupo|length > 1 %}px-0{% endif %}">
+                {% if grupo|length > 1 %}
+                <small class="text-muted align-self-center">Registro #{{ plantio.pk }}</small>
+                {% endif %}
                 <div>
                     <a href="{% url 'plantio_detail' plantio.id %}" class="btn btn-outline-primary btn-sm">Detalhes</a>
                     {% if plantio.status == 'ATIVO' or plantio.status == 'COLHEITA' %}
@@ -66,8 +76,15 @@
                     <a href="{% url 'plantio_delete' plantio.id %}" class="btn btn-outline-danger btn-sm" data-confirm-delete="o plantio '{{ plantio.cultura|escapejs }}'"><i class="bi bi-trash"></i></a>
                 </div>
             </div>
+            {% endwith %}
+            {% endfor %}
+            {% if grupo|length > 1 %}
+            </details>
+            {% endif %}
         </div>
-        
+
+        {% for registro in grupo %}
+        {% with plantio=registro %}
         {% if plantio.status == 'ATIVO' or plantio.status == 'COLHEITA' %}
         <!-- Modal Colher -->
         <div class="modal fade" id="modalColherPlantio{{ plantio.id }}" tabindex="-1" aria-labelledby="modalColherLabel{{ plantio.id }}" aria-hidden="true">
@@ -109,7 +126,10 @@
           </div>
         </div>
         {% endif %}
+        {% endwith %}
+        {% endfor %}
     </div>
+    {% endwith %}
     {% empty %}
     <div class="col">
         <div class="alert alert-info">Nenhum plantio cadastrado.</div>
@@ -117,8 +137,10 @@
     {% endfor %}
 </div>
 
-<!-- Leaflet JS -->
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block extra_js %}
+{{ talhoes_mapa|json_script:"talhoes-mapa-plantios" }}
 <script>
     document.addEventListener("DOMContentLoaded", function() {
         var defaultLat = {{ default_lat|stringformat:'f'|default:"-5.8958" }};
@@ -135,71 +157,46 @@
             attribution: '&copy; Google Maps'
         }).addTo(map);
 
-        var plantios = [];
-        try {
-            var rawJson = '{{ plantios_json|default:"[]"|escapejs }}';
-            if (rawJson) plantios = JSON.parse(rawJson);
-        } catch(e) { console.error(e); }
-        
-        if (plantios.length > 0) {
-            var allItems = new L.FeatureGroup();
-            var baseStyle = { color: '#00ff00', weight: 2, fillOpacity: 0.3 };
-            var hoverStyle = { color: '#ffff00', weight: 4, fillOpacity: 0.6 };
-            
-            plantios.forEach(function(p) {
-                if(p.geojson) {
-                    try {
-                        var parsed = typeof p.geojson === 'string' ? JSON.parse(p.geojson) : p.geojson;
-                        
-                        if(parsed && Object.keys(parsed).length > 0) {
-                            var layer = L.geoJSON(parsed, { 
-                                style: baseStyle,
-                                coordsToLatLng: function(coords) {
-                                    if (coords[0] > -30 && coords[1] < -30) {
-                                        return new L.LatLng(coords[0], coords[1]);
-                                    }
-                                    return new L.LatLng(coords[1], coords[0]);
-                                }
-                            });
-                            
-                            var tooltipContent = `
-                                <div class="custom-tooltip">
-                                    <h6>${p.cultura} - <span class="badge bg-secondary">${p.status}</span></h6>
-                                    <p><strong>Talhão:</strong> ${p.talhao}</p>
-                                    <p><strong>Variedade:</strong> ${p.variedade}</p>
-                                    <p><strong>Plantio:</strong> ${p.data_plantio} (${p.ciclo} dias)</p>
-                                    <p><strong>Progresso:</strong> ${p.status_dias}</p>
-                                </div>
-                            `;
-                            
-                            layer.bindTooltip(tooltipContent, {
-                                sticky: true,
-                                className: 'bg-white',
-                                opacity: 0.95
-                            });
-                            
-                            layer.on('mouseover', function(e) {
-                                var targetLayer = e.target;
-                                targetLayer.setStyle(hoverStyle);
-                                targetLayer.bringToFront();
-                            });
-                            
-                            layer.on('mouseout', function(e) {
-                                var targetLayer = e.target;
-                                targetLayer.setStyle(baseStyle);
-                            });
-                            
-                            allItems.addLayer(layer);
-                        }
-                    } catch(e) { console.error(e); }
+        const talhoes = JSON.parse(document.getElementById('talhoes-mapa-plantios').textContent);
+        const camadas = L.featureGroup().addTo(map);
+        const estilo = { color: '#00ff00', weight: 2, fillOpacity: 0.3 };
+        const destaque = { color: '#ffff00', weight: 4, fillOpacity: 0.6 };
+
+        for (const talhao of talhoes) {
+            if (!talhao.geojson) continue;
+            try {
+                const camada = L.geoJSON(talhao.geojson, {
+                    style: estilo,
+                    coordsToLatLng(coords) {
+                        if (coords[0] > -30 && coords[1] < -30) return L.latLng(coords[0], coords[1]);
+                        return L.latLng(coords[1], coords[0]);
+                    },
+                });
+                const tooltip = document.createElement('div');
+                tooltip.className = 'custom-tooltip';
+                const titulo = document.createElement('h6');
+                titulo.textContent = talhao.nome;
+                tooltip.append(titulo);
+                for (const plantio of talhao.plantios) {
+                    const nome = document.createElement('strong');
+                    nome.textContent = plantio.cultura + ' · ' + plantio.status;
+                    const dados = document.createElement('p');
+                    const ciclo = plantio.ciclo === null ? '' : ' (' + plantio.ciclo + ' dias)';
+                    dados.textContent = 'Variedade: ' + plantio.variedade + ' · Plantio: ' +
+                        plantio.data + ciclo + ' · Progresso: ' + plantio.progresso + '%';
+                    tooltip.append(nome, dados);
                 }
-            });
-            
-            if (allItems.getLayers().length > 0) {
-                map.addLayer(allItems);
-                map.fitBounds(allItems.getBounds(), {padding: [20, 20], animate: false});
+                camada.bindTooltip(tooltip, { sticky: true, className: 'bg-white', opacity: 0.95 });
+                camada.on('mouseover', () => camada.setStyle(destaque).bringToFront());
+                camada.on('mouseout', () => camada.setStyle(estilo));
+                camada.addTo(camadas);
+            } catch (erro) {
+                console.warn('Contorno inválido no mapa de plantios.', erro);
             }
         }
+
+        const limites = camadas.getBounds();
+        if (limites.isValid()) map.fitBounds(limites, { padding: [20, 20], animate: false });
     });
 </script>
 {% endblock %}
