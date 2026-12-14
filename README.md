@@ -30,7 +30,7 @@ Siga o passo a passo abaixo para configurar o ambiente e rodar o projeto na sua 
 
 ```bash
 # 1. Acesse a pasta do projeto
-$ cd gestao_agricola
+$ cd SoloSync
 
 # 2. Crie um ambiente virtual (Recomendado)
 $ python -m venv venv
@@ -119,3 +119,13 @@ python manage.py check --deploy
 ## Implantação no Google Cloud
 
 Consulte `DEPLOYMENT.md` para a preparação completa de Ubuntu, Python, SQLite persistente, Gunicorn, Nginx, HTTPS, Certbot, backups e inicialização automática no Google Compute Engine.
+
+## Entrega — testes e manuais
+
+- [Manual técnico (instalação local detalhada)](docs/manual-tecnico.md)
+- [Manual do usuário](docs/index.md)
+- [Registro de usabilidade](docs/teste-usabilidade.md)
+- [Testes de aceitação TA-01 a TA-03](https://github.com/eduardolemoscosta/SoloSync/issues?q=is%3Aissue+%22Teste+de+aceita%C3%A7%C3%A3o%22)
+- [Defeito registrado #6](https://github.com/eduardolemoscosta/SoloSync/issues/6)
+
+O manual técnico contém a configuração local do `.env`, que deve ser utilizada em vez dos caminhos de produção do arquivo `.env.example`. Resultados e capturas de testes devem ser anexados às issues após execução real.
