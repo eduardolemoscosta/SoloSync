@@ -1,15 +1,35 @@
-# Registro de teste de usabilidade — SoloSync
+# Relatório de teste de usabilidade — SoloSync
 
-Objetivo: avaliar a realização de tarefas por usuários de três níveis de experiência. Não há resultados preenchidos sem os registros reais dos participantes.
+IFRN Campus São Paulo do Potengi · InfoWeb 4V
 
-## Procedimento
-Solicitar consentimento, usar dados fictícios e observar cada participante sem orientar inicialmente. Registrar sucesso sem ajuda, sucesso com ajuda ou falha, duração e dificuldades. Identificar os participantes por códigos.
+## Metodologia
+Aplicação individual com três participantes voluntários, classificados como iniciante, intermediário e avançado. Utilizar dados fictícios e identificar os participantes por código, sem divulgar informações pessoais. Não orientar onde clicar. Se houver bloqueio superior a dois minutos, registrar a não conclusão. Escala de facilidade: 1 (muito difícil) a 7 (muito fácil). Anotar duração, conclusão sem ajuda/com ajuda/não, nota e problemas.
 
-| Participante | Nível | Tarefa 1: cadastrar propriedade | Tarefa 2: cadastrar talhão | Tarefa 3: cadastrar plantio | Problemas/observações |
-|---|---|---|---|---|---|
-| P1 | Iniciante | Pendente | Pendente | Pendente | Pendente |
-| P2 | Intermediário | Pendente | Pendente | Pendente | Pendente |
-| P3 | Avançado | Pendente | Pendente | Pendente | Pendente |
+## Tarefas do roteiro de participante
+T1: criar uma conta e acessar o sistema.
+T2: registrar uma propriedade fictícia.
+T3: representar e registrar os limites da propriedade no mapa.
+T4: localizar a propriedade e consultar suas informações.
 
-## Síntese
-A preencher com resultados observados, problemas encontrados, sugestões e links das issues correspondentes. Caso o roteiro efetivamente aplicado seja diferente, registrar as tarefas reais em vez destas sugestões.
+## Resultados por tarefa e nível
+
+Em cada célula: conclusão (sim/ajuda/não), tempo, nota de 1 a 7 e dificuldade observada. Preenchimento exclusivamente com dados reais.
+
+| Tarefa | P1 — Iniciante | P2 — Intermediário | P3 — Avançado |
+|---|---|---|---|
+| T1 | Pendente | Pendente | Pendente |
+| T2 | Pendente | Pendente | Pendente |
+| T3 | Pendente | Pendente | Pendente |
+| T4 | Pendente | Pendente | Pendente |
+
+## Problemas encontrados
+
+| Problema observado | Participantes afetados | Gravidade | Issue |
+|---|---|---|---|
+| A preencher após sessões | — | — | — |
+
+## Avaliação do manual do usuário
+Se o participante iniciante travar em uma tarefa, entregar o manual e verificar se consegue concluí-la. Registrar tarefa, resultado e observações. Ainda não documentado.
+
+## Conclusão
+Não há fichas preenchidas disponíveis para consolidação. Não é possível afirmar taxas de sucesso, dificuldades ou satisfação antes de receber as observações. Cada problema real identificado deve ser registrado como issue de usabilidade no quadro do projeto.
