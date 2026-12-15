@@ -14,6 +14,15 @@ O SoloSync ajuda produtores rurais a organizar suas propriedades, delimitar áre
 
 ## 3. Primeiro acesso
 
+### Acesso de demonstração
+
+Para testar o SoloSync, utilize a [instalação de demonstração](http://68.211.161.194/).
+
+- **Usuário:** `eduardo`
+- **Senha:** `Terca3Terceiro#`
+
+Conta compartilhada exclusivamente para testes. Utilize apenas dados fictícios e não reutilize esta senha em contas pessoais. A disponibilidade depende do servidor.
+
 1. Abra o endereço do sistema fornecido pela equipe. Em uma instalação local, o endereço é http://127.0.0.1:8000/.
 2. Clique em **Cadastrar** ou **Cadastre-se aqui**.
 3. Informe um nome de usuário, crie uma senha que atenda aos requisitos exibidos e confirme-a.
