@@ -76,17 +76,44 @@ function setupSimpleFilters() {
         if (!target) return;
         const items = [...target.querySelectorAll('[data-searchable]')];
 
-        input.addEventListener('input', () => {
-            const term = input.value.trim().toLocaleLowerCase('pt-BR');
+        const counter = document.querySelector(input.dataset.searchCount);
+        let timer, controller;
+
+        function filterItems(term, ids = null) {
             let visible = 0;
             items.forEach((item) => {
-                const match = (item.dataset.searchable || '').toLocaleLowerCase('pt-BR').includes(term);
+                const match = ids ? ids.has(Number(item.dataset.id))
+                    : item.dataset.searchable.toLocaleLowerCase('pt-BR').includes(term);
                 item.hidden = !match;
                 if (match) visible += 1;
             });
+            if (counter) counter.textContent = visible === 1 ? '1 resultado' : `${visible} resultados`;
+        }
 
-            const counter = document.querySelector(input.dataset.searchCount);
-            if (counter) counter.textContent = `${visible} registro(s) encontrado(s)`;
+        // Busca AJAX apenas nas listas que informam uma URL do Django.
+        async function search(term, signal) {
+            try {
+                const params = new URLSearchParams({ q: term });
+                const response = await fetch(`${input.dataset.searchUrl}?${params}`, { signal });
+                if (!response.ok) throw new Error('Falha na busca');
+                const data = await response.json();
+                if (!signal.aborted) filterItems(term, new Set(data.ids));
+            } catch (error) {
+                if (signal.aborted) return;
+                filterItems(term);
+                if (counter) counter.textContent += ' (busca local)';
+            }
+        }
+
+        input.addEventListener('input', () => {
+            const term = input.value.trim().toLocaleLowerCase('pt-BR');
+            clearTimeout(timer);
+            controller?.abort();
+            if (!input.dataset.searchUrl || !term) return filterItems(term);
+
+            if (counter) counter.textContent = 'Buscando…';
+            controller = new AbortController();
+            timer = setTimeout(() => search(term, controller.signal), 300);
         });
     });
 }

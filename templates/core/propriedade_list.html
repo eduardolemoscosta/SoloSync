@@ -15,9 +15,11 @@
 <div class="card card-body mb-3">
     <div class="input-group">
         <span class="input-group-text"><i class="bi bi-search"></i></span>
-        <input type="search" class="form-control" placeholder="Pesquisar propriedade por nome ou cidade" data-list-search="#lista-propriedades" data-search-count="#contador-propriedades" aria-label="Pesquisar propriedades">
-        <span class="input-group-text" id="contador-propriedades"></span>
+        <input type="search" class="form-control" placeholder="Buscar por nome, cidade ou UF"
+               data-list-search="#lista-propriedades" data-search-count="#contador-propriedades"
+               data-search-url="{% url 'propriedade_buscar' %}" aria-label="Pesquisar propriedades por nome, cidade ou UF">
     </div>
+    <small class="text-muted" id="contador-propriedades" role="status"></small>
 </div>
 
 <!-- Leaflet CSS -->
@@ -38,7 +40,7 @@
 
 <div class="row g-4" id="lista-propriedades">
     {% for prop in propriedades %}
-    <div class="col-md-6 col-lg-4" data-searchable="{{ prop.nome }} {{ prop.cidade }} {{ prop.estado }}">
+    <div class="col-md-6 col-lg-4" data-id="{{ prop.pk }}" data-searchable="{{ prop.nome }} {{ prop.cidade|default:'' }} {{ prop.estado|default:'' }}">
         <div class="card h-100 shadow-sm border-0 border-start border-4 border-success">
             <div class="card-header bg-white d-flex justify-content-between align-items-center pt-3">
                 <h5 class="mb-0 text-success fw-bold">

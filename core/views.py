@@ -4,7 +4,8 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView, TemplateView
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.decorators import login_required
-from django.views.decorators.http import require_POST
+from django.http import JsonResponse
+from django.views.decorators.http import require_GET, require_POST
 from django.contrib import messages
 from django.db import transaction, models
 from datetime import time
@@ -93,6 +94,20 @@ def contorno_para_mapa(valor):
         return mapping(contorno)
     except (GEOSException, KeyError, TypeError, ValueError):
         return geojson
+
+
+@login_required
+@require_GET
+def buscar_propriedades(request):
+    termo = request.GET.get('q', '').strip()
+    propriedades = Propriedade.objects.filter(usuario=request.user)
+    if termo:
+        propriedades = propriedades.filter(
+            models.Q(nome__icontains=termo) |
+            models.Q(cidade__icontains=termo) |
+            models.Q(estado__iexact=termo)
+        )
+    return JsonResponse({'ids': list(propriedades.values_list('pk', flat=True))})
 
 
 class PropriedadeListView(LoginRequiredMixin, ListView):

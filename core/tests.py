@@ -61,6 +61,23 @@ class PropriedadeHierarchyTests(TestCase):
         self.assertEqual(self.talhao1.usuario, self.user)
         self.assertIsNotNone(self.talhao1.coordenadas)
 
+    def test_busca_ajax_propriedades(self):
+        url = reverse('propriedade_buscar')
+        self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}")
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse('propriedade_list')), f'data-search-url="{url}"')
+        for termo, ids in [
+            (' Santa LUZIA ', [self.propriedade1.pk]),
+            ('juazeiro', [self.propriedade2.pk]),
+            ('ba', [self.propriedade2.pk]),
+            ('inexistente', []),
+            ('', [self.propriedade1.pk, self.propriedade2.pk]),
+        ]:
+            with self.subTest(termo=termo):
+                resposta = self.client.get(url, {'q': termo})
+                self.assertCountEqual(resposta.json()['ids'], ids)
+        self.assertEqual(self.client.post(url).status_code, 405)
+
     def test_propriedade_crud_views(self):
         self.client.login(username='fazendeiro_joao', password='password123')
         res = self.client.get(reverse('propriedade_list'))
@@ -277,6 +294,8 @@ class CrossUserAccessTests(TestCase):
         self.assertEqual(self.client.get(reverse('plantio_update', args=[self.plantio.pk])).status_code, 404)
 
     def test_list_views_do_not_disclose_other_records(self):
+        response = self.client.get(reverse('propriedade_buscar'), {'q': 'Restrita'})
+        self.assertEqual(response.json(), {'ids': []})
         response = self.client.get(reverse('dashboard'))
         self.assertNotContains(response, 'Fazenda Restrita', status_code=200)
         response = self.client.get(reverse('propriedade_list'))

@@ -6,6 +6,7 @@ urlpatterns = [
     path('signup/', views.signup, name='signup'),
     path('configurar-propriedade/', views.configurar_propriedade, name='configurar_propriedade'),
     path('propriedades/', views.PropriedadeListView.as_view(), name='propriedade_list'),
+    path('propriedades/buscar/', views.buscar_propriedades, name='propriedade_buscar'),
     path('propriedades/nova/', views.PropriedadeCreateView.as_view(), name='propriedade_create'),
     path('propriedades/<int:pk>/editar/', views.PropriedadeUpdateView.as_view(), name='propriedade_update'),
     path('propriedades/<int:pk>/excluir/', views.PropriedadeDeleteView.as_view(), name='propriedade_delete'),
